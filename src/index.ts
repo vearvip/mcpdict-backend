@@ -1,60 +1,63 @@
-import { referenceRoutes } from "./routes/reference";
-import { wordRoutes } from "./routes/words";
-import { Elysia } from "elysia";
-import { swagger } from "@elysiajs/swagger";
-import { dialectRoutes } from "./routes/dialect";
-import { charRoutes } from "./routes/char";
-import { cors } from "@elysiajs/cors";
-import { errorFormatterPlugin, responseFormatterPlugin } from "./plugins";
-import { queryDialectInfos } from "./services/dialect";
+// Same-origin, read-only production API. No updater, filesystem browser or local login routes.
+import { Elysia } from 'elysia'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { dataDir } from './database/local'
+import { enablePersonalSearch } from './services/personalSearch'
+import { queryDialectInfos } from './services/dialect'
+import { dialectRoutes } from './routes/dialect'
+import { charRoutes } from './routes/char'
+import { wordRoutes } from './routes/words'
+import { referenceRoutes } from './routes/reference'
+import { trial as tableRoutes } from './trial'
+import { online } from './online'
 
-const { dialectInfos, dialectNames, dialectNamesSet, dialectInfosMap } =
-  queryDialectInfos();
+enablePersonalSearch()
+const state = queryDialectInfos()
+const flags = JSON.parse(readFileSync(join(dataDir,'flags.json'), 'utf8'))
+if (!state.dialectNames.length || !Array.isArray(flags.history) || !Array.isArray(flags.island))
+  throw Error('Invalid dictionary snapshot')
+const app = new Elysia()
+  .state(state)
+  .onAfterHandle(({response}) => ({ success: true, data: response }))
+  .onError(({code, error, set}) => {
+    if (code === 'NOT_FOUND') {
+      set.status = 404
+      return { success:false, message:'未找到该接口' }
+    }
+    set.status = code === 'VALIDATION' || code === 'PARSE' ? 400 : 422
+    const reason = String(error?.message ?? '')
+    const safe = /^(请|未找到|暂时|暂无|只支持|当|单次|无法|正在|表格|读取失败|在线|版本|没有|不支持|GitHub 暂时)/.test(reason) &&
+      reason.length < 100 && !/[\r\n]/.test(reason)
+    return {success:false, message:safe ? reason : '请求无法处理，请检查查询条件或稍后重试。'}
+  })
+  .get('/health', () => ({release:'R11f', points:state.dialectNames.length}))
+  .get('/flags', () => flags)
+  .use(dialectRoutes)
+  .use(charRoutes)
+  .use(wordRoutes)
+  .use(referenceRoutes)
+  .use(tableRoutes)
+  .use(online)
+  .compile()
 
-const app = new Elysia().state({
-  dialectInfos,
-  dialectNames,
-  dialectNamesSet,
-  dialectInfosMap,
-});
-
-function getDomain(url: string | null) {
-  try {
-    const parsedUrl = new URL(url || "");
-    return parsedUrl.origin; // 返回协议 + 域名，例如 "https://zany-eureka-9qrg9vjvqgjc95rw-3000.app.github.dev"
-  } catch (error: any) {
-    console.error("提供的字符串不是有效的URL:", error.message);
-    return null;
-  }
-}
-
-app.use(
-  cors()
-  // {
-  //   origin: (request: Request) => {
-  //     const domain = getDomain(request.headers.get('referer')) || ''
-  //     const vearVipMatchResult = /.*\.vear\.vip$/.test(domain)
-  //     const githubDevMatchResult = /.*\.github\.dev$/.test(domain)
-  //     console.log({
-  //       vearVipMatchResult,
-  //       githubDevMatchResult,
-  //       referer: request.headers.get('referer')
-  //     })
-  //     // return  vearVipMatchResult || githubDevMatchResult
-  //   }
-  // }
-);
-
-// 包装成功返回信息
-app.use(responseFormatterPlugin);
-// 包装错误返回信息
-app.use(errorFormatterPlugin);
-
-// 注册路由
-app.use(swagger()).use(dialectRoutes).use(charRoutes).use(wordRoutes).use(referenceRoutes);
-
-app.listen(3000);
-
-console.log(
-  `🦊 Elysia is running at http://${app.server?.hostname}:${app.server?.port}/swagger`
-);
+const server = Bun.serve({
+  port: Number(process.env.PORT || 3000),
+  hostname: process.env.MCPDICT_HOST || '127.0.0.1',
+  idleTimeout: 120,
+  maxRequestBodySize: 2 * 1024 * 1024,
+  async fetch(request) {
+    const url = new URL(request.url)
+    if (!url.pathname.startsWith('/api/')) return new Response('Not found', {status:404})
+    if (request.method !== 'POST' && request.method !== 'GET')
+      return new Response('', {status:405})
+    if (request.method === 'POST' && request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json')
+      return Response.json({success:false,message:'请使用 JSON'}, {status:415})
+    url.pathname = url.pathname.slice(4)
+    const response = await app.handle(new Request(url, request))
+    response.headers.set('Cache-Control', 'no-store')
+    response.headers.set('X-Content-Type-Options', 'nosniff')
+    return response
+  },
+})
+console.log('MCPDict R11f API', server.port, state.dialectNames.length)

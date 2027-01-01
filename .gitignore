@@ -52,3 +52,8 @@ wordlists.sqlite
 .word-pages/
 
 __pycache__/
+
+!package-lock.json
+.env
+*.sqlite
+*.db

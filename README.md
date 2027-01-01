@@ -1,3 +1,13 @@
+# 汉字音典 R11f · backend
+
+正式发布分支为 **feat/local-word-dictionary**。先在 vearvip 原库提交源码与发布文件，再由服务器按两个完整提交号拉取。参见[发布步骤](https://github.com/vearvip/mcpdict-frontend/blob/feat/local-word-dictionary/deploy/README.md)。
+
+release/server.js 为正式站构建文件。在线提取使用 scripts/online_tables.py 与 scripts/word_tsv.py，包含 GitHub 原始文件访问失败时的回退修复。数据和运行环境由服务器单独管理。
+
+---
+
+以下为历史开发文档。旧版部署、建库及自动任务说明不适用于 R11f 正式站。
+
 # 汉字音典 服务端 
 ## 项目介绍
 > 汉字音典服务端，基于[Bun](https://github.com/oven-sh/bun)和[Elysia](https://github.com/elysiajs/elysia)开发，数据源于[osfans/MCPDict](https://github.com/osfans/MCPDict)
@@ -45,3 +55,4 @@ bun run work
  
 ## LICENSE
 本项目使用 [MIT](./LICENSE) 开源协议
+

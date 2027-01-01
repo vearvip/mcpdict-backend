@@ -1,8 +1,7 @@
 """Refresh the local word lists used by the iOS WordFeed, one complete archive at a time."""
 import argparse
-import csv
+from word_tsv import word_rows
 import hashlib
-import io
 import json
 import sqlite3
 import time
@@ -15,7 +14,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "src/database/wordlists.sqlite"
 ATLAS = "https://dialects.yzup.top/api/vocabulary/search/"
-MAPPING = str.maketrans(json.loads((ROOT / "node_modules/tongwen-dict/dist/t2s-char.json").read_text()))
+MAPPING = str.maketrans(json.loads((ROOT / "node_modules/tongwen-dict/dist/t2s-char.json").read_text(encoding="utf-8")))
 ALIASES = dict(pair.split(":") for pair in
                "禹州話:禹州 固原話:固原 天祝話:天祝 子洲磚廟話:子洲磚廟 合江話:合江 松桃漢話:松桃 達州話:達州 廣昌話:廣昌 廣州白話:廣州 中山庫充上方話:中山庫充 連城羅坊崗頭話:連城崗頭 臨武鎭南土話:臨武鎮南 臨武鎮南土話:臨武鎮南".split())
 
@@ -124,10 +123,7 @@ def sync_mcp(db, rev, details):
             db.execute("UPDATE archives SET metadata=? WHERE id=?", (json.dumps(fields, ensure_ascii=False), key))
             continue
         data = get(base + "data/" + quote(fields["文件名"]))
-        reader = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""), delimiter="\t")
-        if next(reader) != ["詞語", "音標", "解釋", "拼音"]:
-            raise ValueError(name)
-        rows = dict.fromkeys(tuple(row) for row in reader if row and row[0])
+        rows = word_rows(data.decode("utf-8-sig"))
         install(db, "MCPDict", name, name, fields, rows)
     for key, point in db.execute("SELECT id, point FROM archives WHERE source='MCPDict'").fetchall():
         if point not in catalog:

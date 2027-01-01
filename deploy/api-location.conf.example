@@ -1,0 +1,21 @@
+# 仅加入 mcpdict.vear.vip 对应的 server 块。OpenResty 与宿主机共享网络时使用以下地址。
+# 独立 bridge 网络下换成该网络可解析且已验证的 mcpdict-r11f-api:3000。
+# 末尾无斜杠，保留 /api/ 前缀。
+location ^~ /api/ {
+    proxy_pass http://127.0.0.1:18311;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Connection "";
+    client_max_body_size 2m;
+    proxy_cache off;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 130s;
+    proxy_send_timeout 130s;
+}
+# 在现有配置里合并以下规则，已有同名 location 时不要重复新增。
+# location / { try_files $uri $uri/ /index.html; }
+# location = /index.html { add_header Cache-Control "no-cache" always; }
+# location = /ipa/current.json { add_header Cache-Control "no-store" always; }
+# 实际站点保留原有 SSL、安全头、验证路径与站点的流量限制。

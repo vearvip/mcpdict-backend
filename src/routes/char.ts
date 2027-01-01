@@ -1,3 +1,4 @@
+import {personalSearch} from '../services/personalSearch';
 import { Elysia, t } from "elysia";
 import * as chatService from "../services/char";
 import { HanZi, JianCheng, YinDianFenQv, ZiZu } from "../utils/constant";
@@ -10,7 +11,7 @@ export const charRoutes = new Elysia().group("/char", (app) =>
       let charList: string[] = (body as any).charList;
       const dialectList: string[] = (body as any).dialectList;
       // 提取字符串中的汉字
-      if (extractHanzi(charList.join("")).length === 0) {
+      if (!personalSearch && extractHanzi(charList.join("")).length === 0) {
         throw new Error("请传入正确的汉字！");
       }
 
@@ -20,8 +21,14 @@ export const charRoutes = new Elysia().group("/char", (app) =>
         (dialectList && !Array.isArray(dialectList))
       )
         throw new Error("请传入正确的查询参数");
-      if (charList.length > 10) throw new Error("单次查询，不能超过10个汉字！");
-      const variants = chatService.queryVariants(charList);
+      if (personalSearch) {
+        if (!charList.every(c=>typeof c==='string' && c.length<=16))
+          throw Error('请传入有效的单字列表')
+        charList = [...new Set(charList)];
+      }
+      else if (charList.length > 100) throw new Error("单次查询，不能超过100个汉字！");
+      const variants = chatService.charactersInRange(chatService.queryVariants(charList),(body as any).range);
+      if (!variants.length) return {data:[],variants};
       // console.log('variants', variants)
 
       const charRows = chatService.queryChars(variants, dialectList);
@@ -45,7 +52,8 @@ export const charRoutes = new Elysia().group("/char", (app) =>
         queryStr,
         queryType,
         dialectList,
-        (body as any).after,
+        (body as any).after, (body as any).range, (body as any).alternatives, (body as any).mapLabel,
+        (body as any).cachePoints, (body as any).mapReadings === true,
       );
     })
     .get("/variant", ({ query }) => {

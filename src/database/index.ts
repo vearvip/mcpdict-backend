@@ -1,4 +1,5 @@
-// @ts-ignore
-import dbClient from "./mcpdict.db" with { "type": "sqlite" }; 
-
-export { dbClient };
+import { Database } from 'bun:sqlite'
+import { localDatabase } from './local'
+export const dbClient = new Database(localDatabase('mcpdict.db'), {
+  readonly: true,
+})

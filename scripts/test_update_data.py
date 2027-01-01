@@ -41,6 +41,13 @@ class UpdateTests(unittest.TestCase):
             update_data.refresh(self.directory, prepare)
             self.assertEqual(get.call_count, len(files) + 1)
 
+    def test_word_source_with_definition_and_note(self):
+        self.refresh("20261229", ["汉字\t音标\t释义\t注释\t拼音\n來\tlai\t義\t地方\tlái\n來\tlai\t義\t地方\tlái\n".encode()])
+        with closing(sqlite3.connect(self.words)) as db:
+            self.assertEqual(db.execute("select head,ipa,note,spelling from words").fetchall(),
+                             [("來","lai","義（地方）","lái")])
+            self.assertIn("义（地方）",db.execute("select searchable from words").fetchone()[0])
+
     def test_coordinates_cache_and_retirement(self):
         self.refresh("first", [TSV])
         self.refresh("first", [])
