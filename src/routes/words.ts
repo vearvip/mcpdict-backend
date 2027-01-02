@@ -1,11 +1,9 @@
 import { Database } from 'bun:sqlite'
+import {matchingWordIds} from '../services/wordMatch'
 import { personalSearch } from '../services/personalSearch'
 import { searchIndexedWords } from '../services/personalWords'
 import { Elysia, t } from 'elysia'
 import { localDatabase } from '../database/local'
-import traditionalToSimplified from 'tongwen-dict/dist/t2s-char.json'
-
-const simplified: Record<string, string> = traditionalToSimplified
 // Apply the archive policy before merging entries from overlapping language points.
 const visibleArchives =
   process.env.SHOW_ATLAS_WORDS === 'true'
@@ -19,9 +17,9 @@ function localWords() {
 }
 
 const wordQuery = t.Object({
-  text: t.String({ maxLength: 500 }),
+  text: t.String(),
   points: t.Optional(t.Array(t.String())),
-  exact: t.Optional(t.String({ maxLength: 1024 })),
+  exact: t.Optional(t.String()),
   countsOnly: t.Optional(t.Boolean()),
   includeMapNotes: t.Optional(t.Boolean()),
   exportAll: t.Optional(t.Boolean()),
@@ -89,12 +87,8 @@ function overviewCounts(database: Database, points?: string[]) {
 
 export function searchWords(database: Database, body: typeof wordQuery.static) {
   const terms = body.text.trim().split(/\s+/).filter(Boolean)
-  const args = terms.map((term) =>
-    Array.from(term, (c) => simplified[c] ?? c)
-      .join('')
-      .toLowerCase(),
-  )
-  if (personalSearch) {
+  const args:string[]=[]
+  if (personalSearch && !terms.length) {
     const indexed = searchIndexedWords(
       database,
       body,
@@ -111,7 +105,11 @@ export function searchWords(database: Database, body: typeof wordQuery.static) {
   ) {
     return overviewCounts(database, body.points)
   }
-  const clauses = terms.map(() => 'instr(w.searchable, ?) > 0')
+  const clauses:string[]=[]
+  if(terms.length){
+
+    args.push(matchingWordIds(database,body.text))
+  }
   // A map opened from a result further restricts the submitted query.
   if (body.exact !== undefined) {
     clauses.push('w.head = ?')
@@ -128,7 +126,7 @@ export function searchWords(database: Database, body: typeof wordQuery.static) {
   // The first source row is the stable order for entries with identical heads.
   const grouped = `
     SELECT a.point, w.head, w.ipa, w.note, w.spelling, group_concat(DISTINCT a.source) AS sources, min(w.rowid) AS position
-    FROM ${visibleArchives} a CROSS JOIN words w ON a.id=w.archive
+    FROM ${terms.length ? `json_each(?) j CROSS JOIN words w ON w.rowid=j.value CROSS JOIN ${visibleArchives} a ON a.id=w.archive` : `${visibleArchives} a CROSS JOIN words w ON a.id=w.archive`}
     ${clauses.length ? 'WHERE ' + clauses.join(' AND ') : ''}
     GROUP BY a.point, w.head, w.ipa, w.note, w.spelling
   `

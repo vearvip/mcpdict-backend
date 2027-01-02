@@ -1,3 +1,4 @@
+import {searchPage} from '../services/searchExecutor'
 import {personalSearch} from '../services/personalSearch';
 import { Elysia, t } from "elysia";
 import * as chatService from "../services/char";
@@ -27,6 +28,13 @@ export const charRoutes = new Elysia().group("/char", (app) =>
         charList = [...new Set(charList)];
       }
       else if (charList.length > 100) throw new Error("单次查询，不能超过100个汉字！");
+      if(personalSearch){
+        const groups=chatService.variantGroups(charList.filter(c=>c&&!/[\0\s]/u.test(c)))
+        const variants=chatService.charactersInRange([...new Set(groups.flatMap(g=>g.variants))],(body as any).range)
+        const allowed=new Set(variants)
+        for(const group of groups)group.variants=group.variants.filter(c=>allowed.has(c))
+        return {data:chatService.queryChars(variants,dialectList),variants,groups}
+      }
       const variants = chatService.charactersInRange(chatService.queryVariants(charList),(body as any).range);
       if (!variants.length) return {data:[],variants};
       // console.log('variants', variants)
@@ -37,7 +45,7 @@ export const charRoutes = new Elysia().group("/char", (app) =>
       return { data: charRows, variants };
     })
     .post("/byType", ({ body, store }) => {
-      const { dialectNamesSet, dialectInfosMap } = store;
+      if(personalSearch)return searchPage(body)
 
       const queryStr: string = (body as any).queryStr;
       let dialectList: string[] = (body as any).dialectList;

@@ -1,3 +1,5 @@
+**R11f · 查询更新 116**  [增量发布说明](https://github.com/vearvip/mcpdict-frontend/blob/feat/local-word-dictionary/deploy/query116.md)
+
 # 汉字音典 R11f · backend
 
 正式发布分支为 **feat/local-word-dictionary**。先在 vearvip 原库提交源码与发布文件，再由服务器按两个完整提交号拉取。参见[发布步骤](https://github.com/vearvip/mcpdict-frontend/blob/feat/local-word-dictionary/deploy/README.md)。

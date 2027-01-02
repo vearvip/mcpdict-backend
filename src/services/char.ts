@@ -1,6 +1,6 @@
 import { extractHanzi, splitUnicodeStringIgnoreSequence } from "@vearvip/hanzi-utils";
 import traditionalToSimplified from "tongwen-dict/dist/t2s-char.json";
-import { personalSearch } from "./personalSearch";
+import { personalSearch,perSnapshot } from "./personalSearch";
 import { characterPage, exactReadings, pronunciationBatch } from "./personalCharacters";
 import { dbClient } from "../database";
 import { DuYin, HanZi, YiTiZi, YuYan, ZhuShi, ZiZu } from "../utils/constant";
@@ -186,6 +186,22 @@ export function queryVariantsOld(charList: string[]): string[] {
 }
 
 // 查询多个字符的变体
+// Follow both directions, without recursively merging unrelated homographs.
+const variantMap=perSnapshot(db=>{
+  const index=new Map<string,Set<string>>()
+  function add(a:string,b:string){
+    if(!index.has(a))index.set(a,new Set())
+    index.get(a)!.add(b)
+  }
+  for(const {漢字,異體字} of db.query<{漢字:string,異體字:string},[]>("SELECT 漢字,異體字 FROM mcpdict WHERE 異體字<>''").iterate()){
+    for(const c of 異體字.split(/\s+/u))if(c&&c!==漢字){add(c,漢字);add(漢字,c)}
+  }
+  return index
+})
+export function variantGroups(chars:string[]){
+  const index=variantMap(dbClient)
+  return chars.map(char=>({char,variants:[char,...(index.get(char)||[])]}))
+}
 export function queryVariants(charList: string[]): string[] {
   const hanziCharList = personalSearch ? charList.filter(c=>/^[\p{L}\p{N}\p{Co}□]$/u.test(c)) : extractHanzi(charList.join("")); // 提取字符串中的汉字
   
@@ -193,15 +209,7 @@ export function queryVariants(charList: string[]): string[] {
   const variants: string[] = [];
   
   if (personalSearch) {
-    const matches = dbClient.query<{漢字:string}, [string]>(
-      `SELECT ${HanZi} FROM mcpdict WHERE ${YiTiZi} MATCH ?`
-    );
-    const lookup = new Map<string,string[]>();
-    for (const ch of hanziCharList) {
-      if (!lookup.has(ch)) lookup.set(ch, matches.all(quoteToken(ch)).map(row => row.漢字));
-      variants.push(ch, ...lookup.get(ch)!);
-    }
-    return variants.filter(Boolean);
+    return variantGroups(hanziCharList).flatMap(g=>g.variants)
   }
 
   // 对每个字符，查询哪些字的异体字字段包含它
