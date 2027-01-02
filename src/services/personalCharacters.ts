@@ -181,9 +181,11 @@ export function tableReadings(db: Database, points?: string[], chars?: string, w
   const where: string[] = []
   const args: string[] = []
   if (chars) {
-    const letters = [...new Set(chars.match(/\p{Script=Han}|〇/gu))]
+    const letters = [...new Set(chars.match(/[\p{Script=Han}\p{Co}〇□]/gu))]
     if (!letters.length) return []
-    filters.push('字組 : (' + letters.map(quote).join(' OR ') + ')')
+    return exactReadings(db,letters,points).map(r=>({
+      ...(withIds?{sourceId:r.cursor}:{}),characters:r.字組,language:r.語言,reading:r.讀音,note:r.註釋
+    }))
   }
   if (!chars && !points?.length) throw Error('请选择语言点')
   if (points?.length) {

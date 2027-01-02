@@ -61,6 +61,9 @@ def main():
     sp.run([sys.executable,str(ROOT/'prepare_data.py'),'--container',source,'--output',stage],check=True)
     new=json.loads((stage/'manifest.json').read_text())
     require(new['character']['version']>=old['character']['version'],'拒绝字库回退')
+    sp.run([str(ROOT/'runtime'/'bun'),'--no-install',str(ROOT/'runtime'/'build-search.js')],
+           env={**os.environ,'MCPDICT_DATA_DIR':str(stage)},check=True)
+    (stage/'search-115.bin').chmod(0o644)
     require(new['before']==snapshot(args),'准备期间数据再次变化')
     switch(active,stage,backup,live['Id'])
 if __name__=='__main__':

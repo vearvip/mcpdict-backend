@@ -12,14 +12,16 @@ import { referenceRoutes } from './routes/reference'
 import { trial as tableRoutes } from './trial'
 import { online } from './online'
 
+import {initializeSearch} from './services/searchExecutor'
 enablePersonalSearch()
+initializeSearch()
 const state = queryDialectInfos()
 const flags = JSON.parse(readFileSync(join(dataDir,'flags.json'), 'utf8'))
 if (!state.dialectNames.length || !Array.isArray(flags.history) || !Array.isArray(flags.island))
   throw Error('Invalid dictionary snapshot')
 const app = new Elysia()
   .state(state)
-  .onAfterHandle(({response}) => ({ success: true, data: response }))
+  .onAfterHandle(({response}) => response instanceof Response ? response : ({ success: true, data: response }))
   .onError(({code, error, set}) => {
     if (code === 'NOT_FOUND') {
       set.status = 404
@@ -31,7 +33,7 @@ const app = new Elysia()
       reason.length < 100 && !/[\r\n]/.test(reason)
     return {success:false, message:safe ? reason : '请求无法处理，请检查查询条件或稍后重试。'}
   })
-  .get('/health', () => ({release:'R11f', points:state.dialectNames.length}))
+  .get('/health', () => ({release:'R11f', queryRevision:116, points:state.dialectNames.length}))
   .get('/flags', () => flags)
   .use(dialectRoutes)
   .use(charRoutes)
